@@ -1,0 +1,7 @@
+﻿{
+  "hosting": {
+    "target": "portkill",
+    "public": "site",
+    "ignore": ["firebase.json", "**/.*"]
+  }
+}
