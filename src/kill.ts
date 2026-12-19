@@ -1,0 +1,58 @@
+import type { Runner } from "./find.ts";
+
+export interface KillResult {
+  ok: boolean;
+  detail: string;
+}
+
+export interface KillContext {
+  platform: NodeJS.Platform;
+  run: Runner;
+  wait: (ms: number) => Promise<void>;
+  isAlive: (pid: number) => boolean;
+  signal: (pid: number, signal: NodeJS.Signals) => void;
+}
+
+const TERM_POLLS = 12;
+const KILL_POLLS = 4;
+const POLL_MS = 250;
+
+/**
+ * Kill one PID. Windows uses taskkill; POSIX sends SIGTERM, waits, and only
+ * escalates to SIGKILL when `force` is set.
+ */
+export async function killTarget(pid: number, force: boolean, ctx: KillContext): Promise<KillResult> {
+  if (!Number.isInteger(pid) || pid <= 4) {
+    return { ok: false, detail: `refusing to kill PID ${pid}: system process` };
+  }
+
+  if (ctx.platform === "win32") {
+    const args = ["/PID", String(pid), "/T"];
+    if (force) args.push("/F");
+    const result = ctx.run("taskkill", args);
+    if (result.status === 0) return { ok: true, detail: `Killed PID ${pid}.` };
+    const message = (result.stderr || result.stdout).trim() || `taskkill exited with ${result.status ?? result.error ?? "an error"}`;
+    const hint = force ? "" : " (try --force)";
+    return { ok: false, detail: `Could not kill PID ${pid}: ${message}${hint}` };
+  }
+
+  try {
+    ctx.signal(pid, "SIGTERM");
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ESRCH") return { ok: true, detail: `PID ${pid} was already gone.` };
+    return { ok: false, detail: `Could not signal PID ${pid}: ${code ?? String(error)}` };
+  }
+
+  for (let i = 0; i < TERM_POLLS && ctx.isAlive(pid); i++) await ctx.wait(POLL_MS);
+  if (!ctx.isAlive(pid)) return { ok: true, detail: `Terminated PID ${pid} (SIGTERM).` };
+  if (!force) return { ok: false, detail: `PID ${pid} ignored SIGTERM; rerun with --force to send SIGKILL.` };
+
+  try {
+    ctx.signal(pid, "SIGKILL");
+  } catch {
+    // Already gone between the check and the signal.
+  }
+  for (let i = 0; i < KILL_POLLS && ctx.isAlive(pid); i++) await ctx.wait(POLL_MS);
+  return ctx.isAlive(pid) ? { ok: false, detail: `PID ${pid} survived SIGKILL.` } : { ok: true, detail: `Killed PID ${pid} (SIGKILL).` };
+}

@@ -1,0 +1,35 @@
+{
+  "name": "portkill",
+  "version": "0.1.0",
+  "description": "Free the port that is in use: find the process listening on a port and kill it, cross-platform. Zero dependencies.",
+  "type": "module",
+  "bin": {
+    "portkill": "src/cli.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/cli.ts",
+    "test": "node --test",
+    "test:watch": "node --test --watch test/"
+  },
+  "keywords": [
+    "port",
+    "kill",
+    "process",
+    "eaddrinuse",
+    "netstat",
+    "lsof",
+    "cli"
+  ],
+  "author": "Shivang Jindal",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shivang-jindal/portkill.git"
+  }
+}
