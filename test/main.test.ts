@@ -156,4 +156,16 @@ describe("main", () => {
     assert.equal(await main(["--help"], h.deps), 0);
     assert.match(h.out.join("\n"), /Usage:/);
   });
+
+  it("prints a completion script and exits 0", async () => {
+    const h = harness();
+    assert.equal(await main(["completions", "fish"], h.deps), 0);
+    assert.match(h.out.join("\n"), /complete -c portkill/);
+  });
+
+  it("exits 2 for an unknown completion shell", async () => {
+    const h = harness();
+    assert.equal(await main(["completions", "tcsh"], h.deps), 2);
+    assert.match(h.err.join("\n"), /unknown shell: tcsh/);
+  });
 });

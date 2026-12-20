@@ -4,7 +4,7 @@ import { parseArgs, UsageError } from "../src/args.ts";
 
 describe("parseArgs", () => {
   it("parses a bare port", () => {
-    assert.deepEqual(parseArgs(["3000"]), { port: 3000, json: false, mode: "prompt", help: false });
+    assert.deepEqual(parseArgs(["3000"]), { port: 3000, json: false, mode: "prompt", help: false, completions: null });
   });
 
   it("parses --json with --force", () => {
@@ -53,5 +53,18 @@ describe("parseArgs", () => {
 
   it("lets --help through without a port", () => {
     assert.equal(parseArgs(["--help"]).help, true);
+  });
+
+  it("parses the completions subcommand for every shell", () => {
+    for (const shell of ["bash", "zsh", "fish", "powershell"]) {
+      assert.equal(parseArgs(["completions", shell]).completions, shell);
+    }
+    assert.equal(parseArgs(["completions", "pwsh"]).completions, "powershell");
+  });
+
+  it("rejects a missing or unknown completion shell", () => {
+    assert.throws(() => parseArgs(["completions"]), /missing <shell>/);
+    assert.throws(() => parseArgs(["completions", "tcsh"]), /unknown shell: tcsh/);
+    assert.throws(() => parseArgs(["completions", "bash", "3000"]), /unexpected argument: 3000/);
   });
 });

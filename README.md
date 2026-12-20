@@ -22,6 +22,7 @@ Requires Node 24 or newer.
 
 ```
 portkill <port> [--json] [--dry-run | --force]
+portkill completions <shell>
 ```
 
 | Option | Meaning |
@@ -30,6 +31,18 @@ portkill <port> [--json] [--dry-run | --force]
 | `--force`, `-f` | Kill listeners without asking for confirmation. |
 | `--json` | Print a machine-readable report. |
 | `--help`, `-h` | Show help. |
+
+### Shell completions
+
+`portkill completions <shell>` prints a completion script for `bash`, `zsh`,
+`fish` or `powershell` (`pwsh` works as an alias):
+
+```sh
+portkill completions bash       > /etc/bash_completion.d/portkill
+portkill completions zsh        > "${fpath[1]}/_portkill"
+portkill completions fish       > ~/.config/fish/completions/portkill.fish
+portkill completions powershell # paste into your $PROFILE
+```
 
 Without `--force`, portkill asks before killing when run in a terminal. In a
 script or pipe (no TTY) it falls back to a dry run, so nothing dies by
@@ -108,6 +121,7 @@ src/
   plan.ts    decides which PIDs may be killed
   kill.ts    taskkill / SIGTERM / SIGKILL escalation
   format.ts  text and JSON reports
+  completions.ts  bash / zsh / fish / PowerShell completion scripts
   main.ts    orchestration (injectable IO, so tests never kill anything)
   cli.ts     entry point
 test/        node:test suites for every module

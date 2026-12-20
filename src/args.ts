@@ -1,8 +1,12 @@
+import { parseShell, SHELLS } from "./completions.ts";
+import type { Shell } from "./completions.ts";
+
 export interface Options {
   port: number;
   json: boolean;
   mode: "prompt" | "dry-run" | "force";
   help: boolean;
+  completions: Shell | null;
 }
 
 export class UsageError extends Error {
@@ -16,15 +20,23 @@ export const HELP = `portkill - free the port that is in use
 
 Usage:
   portkill <port> [--json] [--dry-run | --force]
+  portkill completions <shell>
 
 Arguments:
   <port>        TCP/UDP port to free (1-65535)
+  <shell>       bash, zsh, fish or powershell (pwsh is an alias)
 
 Options:
   --dry-run     Only report what is listening; never kill
   --force, -f   Kill listeners without asking for confirmation
   --json        Print a machine-readable report
   --help, -h    Show this help
+
+Shell completions:
+  portkill completions bash       > /etc/bash_completion.d/portkill
+  portkill completions zsh        > "\${fpath[1]}/_portkill"
+  portkill completions fish       > ~/.config/fish/completions/portkill.fish
+  portkill completions powershell # add to your $PROFILE
 
 Without --force, portkill asks before killing when run in a terminal. In
 scripts and pipes (no TTY) it only reports, so nothing dies by accident.
@@ -34,7 +46,7 @@ Exit codes: 0 the port is free, 1 the port is still in use, 2 usage or
 inspection error.`;
 
 export function parseArgs(argv: string[]): Options {
-  const options: Options = { port: -1, json: false, mode: "prompt", help: false };
+  const options: Options = { port: -1, json: false, mode: "prompt", help: false, completions: null };
   const positional: string[] = [];
 
   for (const arg of argv) {
@@ -56,6 +68,17 @@ export function parseArgs(argv: string[]): Options {
   }
 
   if (options.help) return options;
+
+  if (positional[0] === "completions") {
+    if (positional.length > 2) throw new UsageError(`unexpected argument: ${positional[2]}`);
+    const raw = positional[1];
+    if (raw === undefined) throw new UsageError(`missing <shell> (one of: ${SHELLS.join(", ")})`);
+    const shell = parseShell(raw);
+    if (!shell) throw new UsageError(`unknown shell: ${raw} (expected one of: ${SHELLS.join(", ")})`);
+    options.completions = shell;
+    return options;
+  }
+
   if (positional.length === 0) throw new UsageError("missing <port>");
   if (positional.length > 1) throw new UsageError(`unexpected argument: ${positional[1]}`);
 

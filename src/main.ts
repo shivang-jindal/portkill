@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createInterface } from "node:readline/promises";
 import { HELP, parseArgs, UsageError } from "./args.ts";
+import { completion } from "./completions.ts";
 import { findListeners } from "./find.ts";
 import type { FindDeps, Listener, RunResult, Runner } from "./find.ts";
 import { planTargets } from "./plan.ts";
@@ -90,6 +91,11 @@ export async function main(argv: string[], overrides: Partial<MainDeps> = {}): P
 
   if (options.help) {
     deps.log(HELP);
+    return 0;
+  }
+
+  if (options.completions) {
+    deps.log(completion(options.completions));
     return 0;
   }
 
