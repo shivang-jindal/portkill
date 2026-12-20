@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { parseArgs, UsageError } from "../src/args.ts";
+import { parseArgs, parseSignal, UsageError } from "../src/args.ts";
 
 describe("parseArgs", () => {
   it("parses a bare port", () => {
-    assert.deepEqual(parseArgs(["3000"]), { port: 3000, json: false, mode: "prompt", help: false, completions: null });
+    assert.deepEqual(parseArgs(["3000"]), {
+      port: 3000,
+      json: false,
+      mode: "prompt",
+      signal: "SIGTERM",
+      list: false,
+      help: false,
+      completions: null,
+    });
   });
 
   it("parses --json with --force", () => {
@@ -47,6 +55,31 @@ describe("parseArgs", () => {
     assert.equal(parseArgs(["65535"]).port, 65535);
   });
 
+  it("parses --list without a port", () => {
+    const options = parseArgs(["--list", "--json"]);
+    assert.equal(options.list, true);
+    assert.equal(options.json, true);
+    assert.equal(options.port, -1);
+  });
+
+  it("rejects --list combined with a port, --force or --signal", () => {
+    assert.throws(() => parseArgs(["--list", "3000"]), /takes no <port>/);
+    assert.throws(() => parseArgs(["--list", "--force"]), /cannot be combined with --force/);
+    assert.throws(() => parseArgs(["--list", "--signal", "SIGKILL"]), /cannot be combined with --signal/);
+  });
+
+  it("parses --signal with the canonical names and short aliases", () => {
+    assert.equal(parseArgs(["3000", "--signal", "SIGKILL"]).signal, "SIGKILL");
+    assert.equal(parseArgs(["3000", "--signal", "SIGTERM"]).signal, "SIGTERM");
+    assert.equal(parseArgs(["3000", "--signal", "kill"]).signal, "SIGKILL");
+    assert.equal(parseArgs(["3000", "--signal", "term"]).signal, "SIGTERM");
+  });
+
+  it("rejects a missing or unknown --signal value", () => {
+    assert.throws(() => parseArgs(["3000", "--signal"]), /--signal needs a value/);
+    assert.throws(() => parseArgs(["3000", "--signal", "SIGHUP"]), /unknown signal: SIGHUP/);
+  });
+
   it("rejects unknown flags", () => {
     assert.throws(() => parseArgs(["3000", "--yolo"]), /unknown option: --yolo/);
   });
@@ -66,5 +99,19 @@ describe("parseArgs", () => {
     assert.throws(() => parseArgs(["completions"]), /missing <shell>/);
     assert.throws(() => parseArgs(["completions", "tcsh"]), /unknown shell: tcsh/);
     assert.throws(() => parseArgs(["completions", "bash", "3000"]), /unexpected argument: 3000/);
+  });
+});
+
+describe("parseSignal", () => {
+  it("accepts long names, short aliases and numbers", () => {
+    assert.equal(parseSignal("SIGTERM"), "SIGTERM");
+    assert.equal(parseSignal("kill"), "SIGKILL");
+    assert.equal(parseSignal("15"), "SIGTERM");
+    assert.equal(parseSignal("9"), "SIGKILL");
+  });
+
+  it("returns null for anything else", () => {
+    assert.equal(parseSignal("SIGHUP"), null);
+    assert.equal(parseSignal(""), null);
   });
 });

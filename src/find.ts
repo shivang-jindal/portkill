@@ -58,8 +58,8 @@ function posixCommandLine(pid: number, run: Runner): string | null {
   return result.status === 0 && line ? line : null;
 }
 
-function toListeners(rows: RawListener[], port: number, names: Map<number, string>, commandFor: (pid: number) => string | null): Listener[] {
-  return dedupe(rows.filter((row) => row.port === port)).map((row) => ({
+function toListeners(rows: RawListener[], names: Map<number, string>, commandFor: (pid: number) => string | null): Listener[] {
+  return dedupe(rows).map((row) => ({
     pid: row.pid,
     protocol: row.protocol,
     address: row.address,
@@ -67,6 +67,17 @@ function toListeners(rows: RawListener[], port: number, names: Map<number, strin
     processName: row.processName ?? (row.pid === null ? null : names.get(row.pid) ?? null),
     command: row.pid === null ? null : commandFor(row.pid),
   }));
+}
+
+/** Stable order for listings: port, then protocol, then address. */
+function sortListeners(listeners: Listener[]): Listener[] {
+  return listeners.sort(
+    (a, b) =>
+      a.port - b.port ||
+      a.protocol.localeCompare(b.protocol) ||
+      a.address.localeCompare(b.address) ||
+      (a.pid ?? -1) - (b.pid ?? -1),
+  );
 }
 
 function findWindows(port: number, deps: FindDeps): Listener[] {
@@ -102,7 +113,7 @@ function findWindows(port: number, deps: FindDeps): Listener[] {
     return commands.get(pid) ?? null;
   };
 
-  return toListeners(scoped, port, names, commandFor);
+  return toListeners(scoped, names, commandFor);
 }
 
 function findPosix(port: number, deps: FindDeps): Listener[] {
@@ -130,7 +141,60 @@ function findPosix(port: number, deps: FindDeps): Listener[] {
     return commands.get(pid) ?? null;
   };
 
-  return toListeners(rows, port, names, commandFor);
+  return toListeners(rows, names, commandFor);
+}
+
+/**
+ * List every listening TCP/UDP socket on the machine, sorted by port.
+ * Command lines are left out on purpose: resolving them spawns one process per
+ * PID, which is fine for a single port but far too slow for a full listing.
+ */
+export function findAllListeners(deps: FindDeps): Listener[] {
+  return deps.platform === "win32" ? findAllWindows(deps) : findAllPosix(deps);
+}
+
+function findAllWindows(deps: FindDeps): Listener[] {
+  const netstat = deps.run("netstat", ["-ano"]);
+  if (netstat.status !== 0) throw new Error("cannot inspect ports: 'netstat' failed");
+  const rows = parseNetstat(netstat.stdout).filter(isListening);
+
+  if (rows.length === 0) {
+    // Nothing parsed: likely localized output. Ask PowerShell for the whole table.
+    const result = deps.run(
+      "powershell",
+      ["-NoProfile", "-NonInteractive", "-Command", "Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Select-Object LocalAddress,LocalPort,OwningProcess | ConvertTo-Json -Compress"],
+      { timeout: 30000 },
+    );
+    if (result.status === 0) rows.push(...parseGetNetTCPConnectionJson(result.stdout));
+  }
+
+  const names = new Map<number, string>();
+  if (rows.length > 0) {
+    const tasklist = deps.run("tasklist", ["/FO", "CSV", "/NH"]);
+    if (tasklist.status === 0) {
+      for (const [pid, name] of parseTasklistCsv(tasklist.stdout)) names.set(pid, name);
+    }
+  }
+
+  return sortListeners(toListeners(rows, names, () => null));
+}
+
+function findAllPosix(deps: FindDeps): Listener[] {
+  const rows: RawListener[] = [];
+  const tcp = deps.run("lsof", ["-nP", "-iTCP", "-sTCP:LISTEN"]);
+  const lsofAvailable = tcp.error === undefined && tcp.status !== null;
+  if (tcp.status === 0) rows.push(...parseLsof(tcp.stdout));
+
+  const udp = deps.run("lsof", ["-nP", "-iUDP"]);
+  if (udp.status === 0) rows.push(...parseLsof(udp.stdout));
+
+  if (!lsofAvailable) {
+    const ss = deps.run("ss", ["-H", "-ltnup"]);
+    if (ss.status === 0) rows.push(...parseSs(ss.stdout));
+    else throw new Error("cannot inspect ports: neither 'lsof' nor 'ss' is available");
+  }
+
+  return sortListeners(toListeners(rows, new Map(), () => null));
 }
 
 /** Find every process bound to a TCP/UDP port using the platform's own tools. */

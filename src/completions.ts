@@ -9,10 +9,10 @@ export function parseShell(raw: string): Shell | null {
 }
 
 const FLAGS: Record<Shell, string[]> = {
-  bash: ["--json", "--dry-run", "--force", "-f", "--help", "-h"],
-  zsh: ["--json", "--dry-run", "--force", "-f", "--help", "-h"],
-  fish: ["--json", "--dry-run", "--force", "-f", "--help", "-h"],
-  powershell: ["--json", "--dry-run", "--force", "-f", "--help", "-h"],
+  bash: ["--list", "--signal", "--json", "--dry-run", "--force", "-f", "--help", "-h"],
+  zsh: ["--list", "--signal", "--json", "--dry-run", "--force", "-f", "--help", "-h"],
+  fish: ["--list", "--signal", "--json", "--dry-run", "--force", "-f", "--help", "-h"],
+  powershell: ["--list", "--signal", "--json", "--dry-run", "--force", "-f", "--help", "-h"],
 };
 
 function bash(): string {
@@ -51,6 +51,8 @@ _portkill() {
   fi
   _arguments -s \\
     '(-f --force)'{-f,--force}'[Kill listeners without asking for confirmation]' \\
+    '--list[List every listening port with its process]' \\
+    '--signal[Signal to send first]:signal:(SIGTERM SIGKILL)' \\
     '--dry-run[Only report what is listening; never kill]' \\
     '--json[Print a machine-readable report]' \\
     '(-h --help)'{-h,--help}'[Show help]' \\
@@ -65,6 +67,8 @@ function fish(): string {
   return `# fish completion for portkill
 # Install: portkill completions fish > ~/.config/fish/completions/portkill.fish
 complete -c portkill -f
+complete -c portkill -l list -d 'List every listening port with its process'
+complete -c portkill -l signal -x -a 'SIGTERM SIGKILL' -d 'Signal to send first'
 complete -c portkill -l json -d 'Print a machine-readable report'
 complete -c portkill -l dry-run -d 'Only report what is listening; never kill'
 complete -c portkill -l force -s f -d 'Kill listeners without asking for confirmation'

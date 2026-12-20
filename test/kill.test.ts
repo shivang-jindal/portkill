@@ -95,6 +95,44 @@ describe("killTarget", () => {
     assert.equal(result.ok, true);
   });
 
+  it("sends only SIGKILL when --signal SIGKILL is chosen", async () => {
+    const signals: string[] = [];
+    let alive = true;
+    const result = await killTarget(4242, false, context({
+      signal: (_pid, signal) => {
+        signals.push(signal);
+        if (signal === "SIGKILL") alive = false;
+      },
+      isAlive: () => alive,
+      wait: async () => {},
+    }), "SIGKILL");
+    assert.deepEqual(signals, ["SIGKILL"]);
+    assert.equal(result.ok, true);
+    assert.match(result.detail, /SIGKILL/);
+  });
+
+  it("uses taskkill /F on Windows for SIGKILL even without --force", async () => {
+    const calls: string[][] = [];
+    const run = (command: string, args: string[]): RunResult => {
+      calls.push([command, ...args]);
+      return { status: 0, stdout: "", stderr: "" };
+    };
+    await killTarget(4242, false, context({ platform: "win32", run }), "SIGKILL");
+    assert.deepEqual(calls, [["taskkill", "/PID", "4242", "/T", "/F"]]);
+  });
+
+  it("reports a process that vanished before SIGKILL as already gone", async () => {
+    const result = await killTarget(4242, false, context({
+      signal: () => {
+        const error = new Error("no such process") as NodeJS.ErrnoException;
+        error.code = "ESRCH";
+        throw error;
+      },
+    }), "SIGKILL");
+    assert.equal(result.ok, true);
+    assert.match(result.detail, /already gone/);
+  });
+
   it("treats ESRCH as already gone", async () => {
     const result = await killTarget(4242, false, context({
       signal: () => {

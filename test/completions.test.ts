@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { completion, parseShell, SHELLS } from "../src/completions.ts";
 
-const FLAGS = ["--json", "--dry-run", "--force", "-f", "--help", "-h"];
+const FLAGS = ["--list", "--signal", "--json", "--dry-run", "--force", "-f", "--help", "-h"];
 
 describe("completion", () => {
   it("covers every shell", () => {
@@ -14,7 +14,7 @@ describe("completion", () => {
     for (const shell of SHELLS) {
       const script = completion(shell);
       if (shell === "fish") {
-        for (const name of ["json", "dry-run", "force", "help"]) {
+        for (const name of ["list", "signal", "json", "dry-run", "force", "help"]) {
           assert.ok(script.includes(`-l ${name}`), `fish script is missing -l ${name}`);
         }
         assert.ok(script.includes("-s f"), "fish script is missing -s f");

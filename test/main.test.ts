@@ -151,6 +151,54 @@ describe("main", () => {
     assert.match(h.err.join("\n"), /unknown option/);
   });
 
+  it("lists every listening port with --list and kills nothing", async () => {
+    const h = harness();
+    const calls: string[][] = [];
+    const run: Runner = (command, args) => {
+      calls.push([command, ...args]);
+      if (command === "netstat") {
+        return {
+          status: 0,
+          stdout: [
+            "  TCP    0.0.0.0:3000    0.0.0.0:0    LISTENING    4242",
+            "  TCP    127.0.0.1:5432  0.0.0.0:0    LISTENING    812",
+          ].join("\r\n"),
+          stderr: "",
+        };
+      }
+      if (command === "tasklist") {
+        return { status: 0, stdout: '"node.exe","4242","Console","1","10,000 K"\r\n"postgres.exe","812","Services","0","5,000 K"\r\n', stderr: "" };
+      }
+      return { status: 0, stdout: "", stderr: "" };
+    };
+
+    const code = await main(["--list"], { ...h.deps, run });
+    assert.equal(code, 0);
+    const text = h.out.join("\n");
+    assert.match(text, /Listening ports \(2 sockets\)/);
+    assert.match(text, /3000\s+tcp\s+0\.0\.0\.0:3000\s+4242\s+node\.exe/);
+    assert.match(text, /5432\s+tcp\s+127\.0\.0\.1:5432\s+812\s+postgres\.exe/);
+    assert.ok(calls.every((call) => call[0] !== "taskkill"));
+  });
+
+  it("emits --list as JSON", async () => {
+    const h = harness();
+    const code = await main(["--list", "--json"], h.deps);
+    assert.equal(code, 0);
+    const report = JSON.parse(h.out.join("\n"));
+    assert.equal(report.platform, "win32");
+    assert.equal(report.listeners[0].port, 3000);
+    assert.equal(report.listeners[0].processName, "node.exe");
+  });
+
+  it("uses SIGKILL from --signal on the first attempt", async () => {
+    const h = harness();
+    const code = await main(["3000", "--force", "--signal", "SIGKILL"], h.deps);
+    assert.equal(code, 0);
+    const kill = h.calls.find((call) => call[0] === "taskkill");
+    assert.ok(kill?.includes("/F"));
+  });
+
   it("prints help and exits 0", async () => {
     const h = harness();
     assert.equal(await main(["--help"], h.deps), 0);

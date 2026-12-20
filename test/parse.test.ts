@@ -84,6 +84,12 @@ describe("parseLsof", () => {
     assert.equal(rows[0].processName, "node");
   });
 
+  it("marks UDP rows from the NAME column as udp", () => {
+    const rows = parseLsof("mdnsd  77  shiva  5u  IPv4 0x5678  0t0  UDP *:5353");
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].protocol, "udp");
+  });
+
   it("ignores lines that are too short or lack a port", () => {
     assert.deepEqual(parseLsof("COMMAND PID USER\nnode 1 shiva"), []);
   });

@@ -2,12 +2,12 @@ import { spawnSync } from "node:child_process";
 import { createInterface } from "node:readline/promises";
 import { HELP, parseArgs, UsageError } from "./args.ts";
 import { completion } from "./completions.ts";
-import { findListeners } from "./find.ts";
+import { findAllListeners, findListeners } from "./find.ts";
 import type { FindDeps, Listener, RunResult, Runner } from "./find.ts";
 import { planTargets } from "./plan.ts";
 import { killTarget } from "./kill.ts";
 import type { KillContext } from "./kill.ts";
-import { formatJson, formatText } from "./format.ts";
+import { formatJson, formatListJson, formatListText, formatText } from "./format.ts";
 import type { Action, Report } from "./format.ts";
 
 export interface MainDeps extends FindDeps {
@@ -99,6 +99,18 @@ export async function main(argv: string[], overrides: Partial<MainDeps> = {}): P
     return 0;
   }
 
+  if (options.list) {
+    let listeners: Listener[];
+    try {
+      listeners = findAllListeners(deps);
+    } catch (error) {
+      deps.error(`portkill: ${(error as Error).message}`);
+      return 2;
+    }
+    deps.log(options.json ? formatListJson({ platform: deps.platform, listeners }) : formatListText(listeners));
+    return 0;
+  }
+
   let listeners: Listener[];
   try {
     listeners = findListeners(options.port, deps);
@@ -150,7 +162,7 @@ export async function main(argv: string[], overrides: Partial<MainDeps> = {}): P
         isAlive: deps.isAlive,
         signal: deps.signal,
       };
-      const result = await killTarget(target.pid, options.mode === "force", context);
+      const result = await killTarget(target.pid, options.mode === "force", context, options.signal);
       actions.push({ pid: target.pid, action: result.ok ? "killed" : "failed", detail: result.detail });
     }
   }

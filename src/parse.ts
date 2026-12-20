@@ -65,12 +65,14 @@ export function parseLsof(text: string): RawListener[] {
     if (parts.length < 9) continue;
     const pid = Number(parts[1]);
     if (!Number.isInteger(pid)) continue;
-    const nameParts = parts.slice(8).filter((part) => !part.startsWith("("));
-    const address = nameParts.find((part) => /:\d+$/.test(part));
-    if (!address) continue;
+    const addressIndex = parts.findIndex((part) => !part.startsWith("(") && /:\d+$/.test(part));
+    if (addressIndex < 0) continue;
+    const address = parts[addressIndex];
     const port = portOf(address);
     if (port === null) continue;
-    out.push({ protocol: "tcp", address, port, pid, processName: parts[0] });
+    // The NAME column starts with the protocol, e.g. "TCP *:3000 (LISTEN)".
+    const protocol = (parts[addressIndex - 1] ?? "").toUpperCase() === "UDP" ? "udp" : "tcp";
+    out.push({ protocol, address, port, pid, processName: parts[0] });
   }
   return out;
 }

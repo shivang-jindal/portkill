@@ -45,3 +45,30 @@ export function formatText(report: Report): string {
 export function formatJson(report: Report): string {
   return JSON.stringify(report, null, 2);
 }
+
+export interface ListReport {
+  platform: string;
+  listeners: Listener[];
+}
+
+/** One aligned table row per listening socket, sorted by the caller. */
+export function formatListText(listeners: Listener[]): string {
+  if (listeners.length === 0) return "No listening ports found.";
+  const header = ["PORT", "PROTO", "ADDRESS", "PID", "PROCESS"];
+  const rows = listeners.map((listener) => [
+    String(listener.port),
+    listener.protocol,
+    listener.address,
+    listener.pid === null ? "?" : String(listener.pid),
+    listener.processName ?? "unknown",
+  ]);
+  const widths = header.map((cell, i) => Math.max(cell.length, ...rows.map((row) => row[i].length)));
+  const line = (cells: string[]): string =>
+    cells.map((cell, i) => (i === cells.length - 1 ? cell : cell.padEnd(widths[i]))).join("  ");
+  const count = `${listeners.length} socket${listeners.length === 1 ? "" : "s"}`;
+  return [`Listening ports (${count}):`, line(header), ...rows.map(line)].join("\n");
+}
+
+export function formatListJson(report: ListReport): string {
+  return JSON.stringify(report, null, 2);
+}
